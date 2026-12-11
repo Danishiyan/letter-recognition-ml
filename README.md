@@ -3,9 +3,11 @@
 End-to-end machine learning pipeline that recognises capital letters **A–Z** from 16 numeric
 shape features, comparing **7 models** on the same stratified train/test split.
 
-**Best result: SVM (RBF) with 97.3% test accuracy** (macro-F1 0.973) on 4,000 unseen letters.
+**Best model (chosen by 3-fold cross-validation): SVM (RBF): CV accuracy 96.2%, test accuracy 97.3%** (macro-F1 0.973) on 4,000 held-out letters.
 
 ![Model comparison](reports/figures/model_comparison.png)
+
+Chosen by CV accuracy; test accuracy shown for reference.
 
 ---
 
@@ -29,9 +31,9 @@ src/data.py        download + load (20,000 x 17)
       │
 src/features.py    + 5 engineered features → 21 features
       │
-src/preprocess.py  stratified 80/20 split → StandardScaler fitted on TRAIN only
+src/preprocess.py  stratified 80/20 split (raw features, no scaling here)
       │
-src/train.py       GridSearchCV (3-fold) per model → evaluate once on the test set
+src/train.py       Pipeline(StandardScaler → model), GridSearchCV (3-fold) per model → pick by CV accuracy → test once
       │
 reports/           metrics.csv + charts
 ```
@@ -46,20 +48,23 @@ reports/           metrics.csv + charts
 | `edge_ratio` | x_edge ÷ y_edge | horizontal vs vertical edges |
 | `total_variance` | x2bar + y2bar | overall spread of the "on" pixels |
 
-**No data leakage:** the split happens before scaling, the scaler only sees training rows, and
-hyperparameters are tuned with cross-validation on the training set. The test set is used once.
+**Evaluation:** the scaler is part of each model's Pipeline, so it is re-fitted inside every CV fold on that fold's
+training rows only. The winner is chosen by CV accuracy; the test set is only used to report scores.
+Fixed on 11 Dec 2026 after a review: earlier versions fitted the scaler on the whole training split before CV and
+picked the winner by test accuracy. After the fix the winner and scores are unchanged (CV 0.9615 → 0.9616,
+test 0.973 → 0.973), but the test set had already been seen, so treat 97.3% as slightly optimistic.
 
 ## Results
 
 | Model | Best params | CV accuracy | Test accuracy | Test macro-F1 |
 |---|---|---|---|---|
-| **SVM (RBF)** | C=10 | 0.962 | **0.973** | **0.973** |
+| **SVM (RBF)** | C=10 | **0.962** | **0.973** | **0.973** |
 | Random Forest | 300 trees | 0.957 | 0.967 | 0.967 |
-| MLP | layers (128, 64) | 0.951 | 0.960 | 0.959 |
-| kNN | k=1 | 0.927 | 0.941 | 0.941 |
-| PCA (95% variance) + kNN | k=1 | 0.910 | 0.928 | 0.928 |
+| MLP | layers (128, 64) | 0.952 | 0.960 | 0.959 |
+| kNN | k=1 | 0.926 | 0.941 | 0.941 |
+| PCA (95% variance) + kNN | k=1 | 0.911 | 0.928 | 0.928 |
 | Decision Tree | max_depth=None | 0.848 | 0.869 | 0.869 |
-| Logistic Regression | C=10 | 0.783 | 0.792 | 0.792 |
+| Logistic Regression | C=10 | 0.784 | 0.792 | 0.792 |
 
 **What the results mean**
 - **Non-linear models win.** Logistic Regression draws straight-line boundaries and stalls at 79%;
@@ -114,6 +119,16 @@ python -m src.predict    # loads the saved model and predicts 10 unseen letters
 ```
 
 Exploration notebook: `notebooks/01_eda.ipynb`
+
+## Tests
+
+```bash
+python -m pytest -q
+```
+
+Runs 3 offline tests (`tests/`) on a small fake dataset — no download, finishes in seconds. They
+check the split is raw and stratified, the winning model is chosen by CV accuracy, and the saved
+pipeline scales raw rows itself.
 
 ## Project structure
 
